@@ -19,7 +19,7 @@ Expert Mode -> 5 Lanes, Hard mode amount of notes (2x speed)
 ## Stack
 
 Note Charter -> Rust  
-Actual game -> Tauri (primarily javascript)
+Actual game -> Javascript
 
 ## License
 
