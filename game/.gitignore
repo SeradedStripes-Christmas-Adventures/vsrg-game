@@ -1,34 +1,43 @@
-# dependencies (bun install)
+# Dependencies
 node_modules
 
-# output
+# Output
 out
 dist
 *.tgz
 
-# code coverage
+# Code coverage
 coverage
 *.lcov
 
-# logs
+# Logs
 logs
 _.log
 report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
-# dotenv environment variable files
+# Environment
 .env
 .env.development.local
 .env.test.local
 .env.production.local
 .env.local
 
-# caches
+# Caches
 .eslintcache
 .cache
 *.tsbuildinfo
 
-# IntelliJ based IDEs
+# Editors
 .idea
 
-# Finder (MacOS) folder config
+# OS files
 .DS_Store
+
+# Local song data
+data/scores.json
+public/songs/*
+!public/songs/.gitkeep
+public/charts/*
+!public/charts/.gitkeep
+public/art/*
+!public/art/default.svg
