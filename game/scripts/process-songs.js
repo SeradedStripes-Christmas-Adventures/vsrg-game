@@ -164,10 +164,11 @@ async function convertToWav(source, target) {
 async function findCharter() {
   const candidates = [
     process.env.CHARTER_BIN,
-    '../charter/target/release/chart_cli',
     '../charter/target/release/charter',
-    '../charter/target/debug/chart_cli',
     '../charter/target/debug/charter',
+    '../charter/target/release/chart_cli',
+    '../charter/target/debug/chart_cli',
+    '../charter/charter',
     '../charter/chart_cli',
   ].filter(Boolean);
 

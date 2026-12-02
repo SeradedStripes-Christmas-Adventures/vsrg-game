@@ -33,14 +33,16 @@ Existing outputs are skipped, so the script is safe to run again for new songs.
 
 ## Charter
 
+Build the charter from the repository root with `just charter-build`, which runs `cargo build --release --manifest-path charter/Cargo.toml`.
+
 The script looks for a charter binary in this order:
 
 1. `CHARTER_BIN` environment variable.
-2. `../charter/target/release/chart_cli`.
-3. `../charter/target/release/charter`.
-4. `../charter/target/debug/chart_cli`.
-5. `../charter/target/debug/charter`.
-6. `../charter/chart_cli`.
+2. `../charter/target/release/charter`.
+3. `../charter/target/debug/charter`.
+4. `../charter/target/release/chart_cli`.
+5. `../charter/target/debug/chart_cli`.
+6. `../charter/charter`.
 
 It invokes the binary as `charter <song.wav> -o public/charts/<song-id>.json`.
 If no binary exists, songs are still imported and the game uses a fallback chart.
