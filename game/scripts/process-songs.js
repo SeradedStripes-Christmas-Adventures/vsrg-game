@@ -16,6 +16,7 @@ const CHART_DIR = path.join(PUBLIC_DIR, 'charts');
 const SCORES_FILE = path.join(ROOT, 'data', 'scores.json');
 const AUDIO_EXTENSIONS = new Set(['.wav', '.mp3', '.flac', '.ogg', '.oga', '.m4a', '.aac', '.opus']);
 const WAV_EXTENSION = '.wav';
+const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
 
 function log(message) {
   console.log(message);
@@ -185,23 +186,45 @@ async function findCharter() {
   return null;
 }
 
-async function generateChart(charter, wavPath, chartPath) {
-  if (await fileExists(chartPath)) return true;
-  if (!charter) return false;
+async function generateCharts(charter, wavPath, id) {
+  const chartPaths = Object.fromEntries(
+    DIFFICULTIES.map((difficulty) => [difficulty, path.join(CHART_DIR, `${id}-${difficulty}.json`)])
+  );
+  const legacyPath = path.join(CHART_DIR, `${id}.json`);
+  const ready = {};
+
+  for (const difficulty of DIFFICULTIES) {
+    if (await fileExists(chartPaths[difficulty])) {
+      ready[difficulty] = `/charts/${encodeURIComponent(id)}-${difficulty}.json`;
+    }
+  }
+
+  if (!ready.normal && (await fileExists(legacyPath))) {
+    ready.normal = `/charts/${encodeURIComponent(id)}.json`;
+  }
+
+  const missing = DIFFICULTIES.filter((difficulty) => !ready[difficulty]);
+  if (missing.length === 0 || !charter) return ready;
 
   const charterLabel = path.relative(ROOT, charter);
   log(`  Charting with ${charterLabel.startsWith('..') ? charter : charterLabel}`);
-  const result = spawnSync(charter, [wavPath, '-o', chartPath], {
+  const basePath = path.join(CHART_DIR, `${id}.json`);
+  const result = spawnSync(charter, [wavPath, '-o', basePath, '--all'], {
     cwd: ROOT,
     stdio: 'inherit',
   });
 
   if (result.status !== 0) {
     console.warn(`  Charter failed with exit code ${result.status}`);
-    return false;
+    return ready;
   }
 
-  return fileExists(chartPath);
+  for (const difficulty of DIFFICULTIES) {
+    if (await fileExists(chartPaths[difficulty])) {
+      ready[difficulty] = `/charts/${encodeURIComponent(id)}-${difficulty}.json`;
+    }
+  }
+  return ready;
 }
 
 async function main() {
@@ -234,7 +257,6 @@ async function main() {
     const id = songIdFromFile(filename);
     const target = path.join(SONGS_DIR, `${id}${WAV_EXTENSION}`);
     const artPath = path.join(ART_DIR, `${id}.png`);
-    const chartPath = path.join(CHART_DIR, `${id}.json`);
     const fallback = songInfoFromName(filename);
 
     log(`\n[${index + 1}/${files.length}] ${filename}`);
@@ -258,13 +280,15 @@ async function main() {
     log(`  Audio: ${path.relative(ROOT, target)}`);
 
     const targetMetadata = probeMetadata(target);
-    const chartReady = await generateChart(charter, target, chartPath);
-    log(chartReady ? `  Chart: ${path.relative(ROOT, chartPath)}` : '  Chart not generated.');
+    const charts = await generateCharts(charter, target, id);
+    const chartList = DIFFICULTIES.filter((difficulty) => charts[difficulty]);
+    log(chartList.length ? `  Charts: ${chartList.join(', ')}` : '  Chart not generated.');
 
     const artReady = await fileExists(artPath);
     const duration = sourceMetadata.duration ?? targetMetadata.duration ?? null;
     const store = await loadStore(SCORES_FILE);
     const previous = store.songs[id] || {};
+    const primaryChart = charts.normal || charts.hard || charts.easy || charts.expert || null;
 
     store.songs[id] = {
       id,
@@ -273,7 +297,8 @@ async function main() {
       source: previous.source || filename,
       audio: `/songs/${encodeURIComponent(path.basename(target))}`,
       art: artReady ? `/art/${encodeURIComponent(id)}.png` : null,
-      chart: chartReady ? `/charts/${encodeURIComponent(id)}.json` : null,
+      chart: primaryChart,
+      charts,
       duration,
       updatedAt: Date.now(),
     };

@@ -26,10 +26,18 @@ The processing script does the following for each song:
 - Derives a filesystem-safe song id from the filename.
 - Extracts embedded cover art to `public/art/<song-id>.png`.
 - Converts the audio to `public/songs/<song-id>.wav` and deletes the original file.
-- Runs the charter and writes `public/charts/<song-id>.json`.
+- Runs the charter and writes `public/charts/<song-id>-<difficulty>.json` for Easy, Normal, Hard, and Expert.
 - Records song metadata in `data/scores.json`.
 
-Existing outputs are skipped, so the script is safe to run again for new songs.
+Existing audio and art are skipped.
+If any difficulty chart is missing, the charter regenerates all four charts for that song.
+
+## Difficulties
+
+- Easy - four lanes with fewer notes.
+- Normal - four lanes with the baseline note density.
+- Hard - four lanes with a higher note density.
+- Expert - five lanes with the Hard note density.
 
 ## Charter
 
@@ -44,7 +52,6 @@ The script looks for a charter binary in this order:
 5. `../charter/target/debug/chart_cli`.
 6. `../charter/charter`.
 
-It invokes the binary as `charter <song.wav> -o public/charts/<song-id>.json`.
 If no binary exists, songs are still imported and the game uses a fallback chart.
 
 ## Data

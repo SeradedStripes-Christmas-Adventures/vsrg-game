@@ -3,6 +3,7 @@ import path from 'node:path';
 import { songIdFromFile } from './song-id.js';
 
 const AUDIO_EXTENSIONS = new Set(['.wav', '.mp3', '.flac', '.ogg', '.oga', '.m4a', '.aac', '.opus']);
+const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
 
 export function songInfoFromName(filename) {
   const stem = filename.replace(/\.[^.]+$/, '');
@@ -51,7 +52,20 @@ export async function listSongs(publicDir, store) {
     const meta = store.songs[id] || {};
     const fallback = songInfoFromName(filename);
     const artPath = path.join(publicDir, 'art', `${id}.png`);
-    const chartPath = path.join(publicDir, 'charts', `${id}.json`);
+    const legacyChartPath = path.join(publicDir, 'charts', `${id}.json`);
+    const charts = {};
+
+    for (const difficulty of DIFFICULTIES) {
+      const chartPath = path.join(publicDir, 'charts', `${id}-${difficulty}.json`);
+      if (await fileExists(chartPath)) {
+        charts[difficulty] = `/charts/${encodeURIComponent(id)}-${difficulty}.json`;
+      }
+    }
+
+    if (!charts.normal && (await fileExists(legacyChartPath))) {
+      charts.normal = `/charts/${encodeURIComponent(id)}.json`;
+    }
+
     const best = store.scores
       .filter((entry) => entry.songId === id)
       .reduce((top, entry) => (!top || entry.score > top.score ? entry : top), null);
@@ -63,7 +77,8 @@ export async function listSongs(publicDir, store) {
       duration: Number.isFinite(meta.duration) ? meta.duration : null,
       audio: `/songs/${encodeURIComponent(filename)}`,
       art: (await fileExists(artPath)) ? `/art/${encodeURIComponent(id)}.png` : '/art/default.svg',
-      chart: (await fileExists(chartPath)) ? `/charts/${encodeURIComponent(id)}.json` : null,
+      chart: charts.normal || charts.hard || charts.easy || charts.expert || null,
+      charts,
       best: best
         ? { score: best.score, difficulty: best.difficulty || null, at: best.at || null }
         : null,

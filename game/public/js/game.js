@@ -98,6 +98,8 @@ let selectedSong = null;
 let selectedCard = null;
 let chart = null;
 let chartSource = null;
+let chartCache = new Map();
+let chartRun = 0;
 let audio = null;
 let difficulty = 'Normal';
 let noteSpeed = 1000;
@@ -373,7 +375,7 @@ function songSubtitle(song) {
   const parts = [];
   if (song.artist) parts.push(song.artist);
   if (song.best) parts.push(`best ${Number(song.best.score).toLocaleString()}`);
-  if (!song.chart) parts.push('no chart');
+  if (!song.chart && !Object.keys(song.charts || {}).length) parts.push('no chart');
   return parts.join(' · ') || 'No metadata';
 }
 
@@ -445,9 +447,56 @@ songSearch.addEventListener('input', applySearch);
 // #endregion //
 
 // #region Loading //
+function chartUrlForDifficulty(song, difficultyName) {
+  if (!song) return null;
+  const key = String(difficultyName || 'Normal').toLowerCase();
+  return song.charts?.[key] || song.chart || null;
+}
+
+async function loadChartForSong(song, difficultyName) {
+  const url = chartUrlForDifficulty(song, difficultyName);
+  if (!url) return null;
+
+  const cacheKey = `${song.id}:${url}`;
+  if (chartCache.has(cacheKey)) return chartCache.get(cacheKey);
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const data = await response.json();
+    chartCache.set(cacheKey, data);
+    return data;
+  } catch (err) {
+    console.warn('Could not load chart:', err);
+    return null;
+  }
+}
+
+function updateSongStatus() {
+  if (!selectedSong || !audio) return;
+  const label = selectedSong.artist ? `${selectedSong.title} - ${selectedSong.artist}` : selectedSong.title;
+  const chartLabel = chart && Array.isArray(chart.notes) && chart.notes.length ? '' : ' (fallback chart)';
+  songStatus.textContent = `Ready: ${label}${chartLabel}`;
+}
+
+async function refreshChartForDifficulty() {
+  if (!selectedSong) return;
+
+  const song = selectedSong;
+  const requestedDifficulty = difficulty;
+  const runId = ++chartRun;
+  const loaded = await loadChartForSong(song, requestedDifficulty);
+
+  if (runId !== chartRun || selectedSong !== song) return;
+  chart = loaded;
+  chartSource = loaded ? 'loaded' : null;
+  updateSongStatus();
+}
+
 async function loadSelectedSong(song) {
   selectedSong = song;
   const runId = ++loadRun;
+  chartRun += 1;
   resetGame();
   chart = null;
   chartSource = null;
@@ -462,18 +511,10 @@ async function loadSelectedSong(song) {
   startBtn.disabled = true;
   resetBtn.disabled = true;
 
-  if (song.chart) {
-    try {
-      const response = await fetch(song.chart);
-      if (response.ok) {
-        chart = await response.json();
-        chartSource = 'loaded';
-      }
-    } catch (err) {
-      console.warn('Could not load chart:', err);
-    }
-    if (runId !== loadRun) return;
-  }
+  const loadedChart = await loadChartForSong(song, difficulty);
+  if (runId !== loadRun) return;
+  chart = loadedChart;
+  chartSource = loadedChart ? 'loaded' : null;
 
   if (audio) {
     audio.pause();
@@ -491,9 +532,7 @@ async function loadSelectedSong(song) {
       duration = Math.max(1, Math.ceil(audio.duration));
       setTimer(duration);
     }
-    const label = song.artist ? `${song.title} - ${song.artist}` : song.title;
-    const chartLabel = chart && Array.isArray(chart.notes) && chart.notes.length ? '' : ' (fallback chart)';
-    songStatus.textContent = `Ready: ${label}${chartLabel}`;
+    updateSongStatus();
     startBtn.disabled = false;
   };
 
@@ -581,6 +620,7 @@ async function startGame() {
   resetCombo();
   resetReactionStats();
   setResults('');
+  await refreshChartForDifficulty();
   ensureChart();
   clearNotes();
   clearScheduledNotes();
@@ -1292,6 +1332,7 @@ for (const button of difficultyButtons) {
       showNotice('Difficulty applies on restart.');
     } else {
       renderLanes();
+      refreshChartForDifficulty();
     }
   });
 }
