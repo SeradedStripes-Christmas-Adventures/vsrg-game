@@ -29,10 +29,11 @@ const settingsStatus = document.getElementById('settings-status');
 const MISS_WINDOW = 48;
 const DIFFICULTY_WEIGHTS = { Easy: 0.75, Normal: 1, Hard: 1.25, Expert: 1.5 };
 const DIFFICULTY_LANES = { Easy: 4, Normal: 4, Hard: 4, Expert: 5 };
-const LANE_GAMEPADS = {
-  4: { 0: 2, 1: 3, 2: 1, 14: 0 },
-  5: { 0: 2, 1: 3, 2: 1, 3: 4, 14: 0 },
+const DEFAULT_GAMEPAD_BINDINGS = {
+  4: [14, 2, 0, 1],
+  5: [14, 12, 2, 1, 3],
 };
+const GAMEPAD_BINDINGS_STORAGE = 'vsrg.gamepadBindings';
 const DEFAULT_KEY_BINDINGS = {
   4: ['KeyA', 'KeyS', 'KeyK', 'KeyL'],
   5: ['KeyA', 'KeyS', 'KeyD', 'KeyK', 'KeyL'],
@@ -66,10 +67,30 @@ const KEY_LABELS = {
   Equal: '=',
   Backquote: '`',
 };
+const GAMEPAD_BUTTON_LABELS = {
+  0: 'A / Cross',
+  1: 'B / Circle',
+  2: 'X / Square',
+  3: 'Y / Triangle',
+  4: 'LB / L1',
+  5: 'RB / R1',
+  6: 'LT / L2',
+  7: 'RT / R2',
+  8: 'Back / Select',
+  9: 'Start',
+  10: 'L3',
+  11: 'R3',
+  12: 'D-pad Up',
+  13: 'D-pad Down',
+  14: 'D-pad Left',
+  15: 'D-pad Right',
+  16: 'Home',
+};
 // Four-lane charts are expanded across five lanes without leaving the centre lane empty.
 const EXPERT_COLUMN_MAP = [[0], [1, 2], [2, 3], [4]];
 
 let keyBindings = loadKeyBindings();
+let gamepadBindings = loadGamepadBindings();
 let bindingTarget = null;
 let songs = [];
 let songCards = new Map();
@@ -138,6 +159,47 @@ function saveKeyBindings() {
   }
 }
 
+function cloneDefaultGamepadBindings() {
+  return {
+    4: [...DEFAULT_GAMEPAD_BINDINGS[4]],
+    5: [...DEFAULT_GAMEPAD_BINDINGS[5]],
+  };
+}
+
+function loadGamepadBindings() {
+  const bindings = cloneDefaultGamepadBindings();
+  try {
+    const stored = JSON.parse(localStorage.getItem(GAMEPAD_BINDINGS_STORAGE) || 'null');
+    if (!stored || typeof stored !== 'object') return bindings;
+
+    for (const lanes of [4, 5]) {
+      const candidates = Array.isArray(stored[lanes]) ? stored[lanes] : [];
+      const used = new Set();
+      bindings[lanes] = bindings[lanes].map((defaultButton, index) => {
+        let button = Number.isInteger(candidates[index]) && candidates[index] >= 0 ? candidates[index] : defaultButton;
+        if (used.has(button)) {
+          button = DEFAULT_GAMEPAD_BINDINGS[lanes].find((candidate) => !used.has(candidate));
+          if (button === undefined) button = defaultButton;
+        }
+        used.add(button);
+        return button;
+      });
+    }
+  } catch (err) {
+    console.warn('Could not load gamepad bindings:', err);
+    return cloneDefaultGamepadBindings();
+  }
+  return bindings;
+}
+
+function saveGamepadBindings() {
+  try {
+    localStorage.setItem(GAMEPAD_BINDINGS_STORAGE, JSON.stringify(gamepadBindings));
+  } catch (err) {
+    console.warn('Could not save gamepad bindings:', err);
+  }
+}
+
 function displayKey(code) {
   if (!code) return '?';
   if (KEY_LABELS[code]) return KEY_LABELS[code];
@@ -145,6 +207,11 @@ function displayKey(code) {
   if (code.startsWith('Digit')) return code.slice(5);
   if (code.startsWith('Numpad')) return `Num ${code.slice(6)}`;
   return code;
+}
+
+function displayGamepadButton(index) {
+  if (!Number.isInteger(index)) return '?';
+  return GAMEPAD_BUTTON_LABELS[index] || `Button ${index}`;
 }
 
 function laneKeyMap(lanes) {
@@ -160,6 +227,15 @@ function laneKeyMap(lanes) {
   return map;
 }
 
+function laneGamepadMap(lanes) {
+  const map = {};
+  const bindings = gamepadBindings[lanes] || DEFAULT_GAMEPAD_BINDINGS[lanes];
+  bindings.forEach((button, lane) => {
+    if (Number.isInteger(button)) map[button] = lane;
+  });
+  return map;
+}
+
 function selectedLaneCount() {
   return DIFFICULTY_LANES[difficulty] || 4;
 }
@@ -168,7 +244,7 @@ function activeLaneLayout() {
   const lanes = activeLanes || selectedLaneCount();
   return {
     keys: laneKeyMap(lanes),
-    gamepad: LANE_GAMEPADS[lanes] || LANE_GAMEPADS[4],
+    gamepad: laneGamepadMap(lanes),
   };
 }
 
@@ -890,7 +966,7 @@ function delay(ms) {
 function openSettings() {
   bindingTarget = null;
   settingsStatus.textContent = '';
-  renderKeyBindings();
+  renderBindings();
   settingsOverlay.hidden = false;
   settingsCloseBtn.focus();
 }
@@ -900,11 +976,11 @@ function closeSettings() {
   bindingTarget = null;
   settingsStatus.textContent = '';
   settingsOverlay.hidden = true;
-  renderKeyBindings();
+  renderBindings();
   settingsOpenBtn.focus();
 }
 
-function renderKeyBindings() {
+function renderBindings() {
   keyBindingsContainer.innerHTML = '';
 
   for (const lanes of [4, 5]) {
@@ -918,6 +994,15 @@ function renderKeyBindings() {
     const list = document.createElement('div');
     list.className = 'binding-list';
 
+    const header = document.createElement('div');
+    header.className = 'binding-header';
+    for (const text of ['Lane', 'Keyboard', 'Gamepad']) {
+      const column = document.createElement('span');
+      column.textContent = text;
+      header.append(column);
+    }
+    list.append(header);
+
     for (let lane = 0; lane < lanes; lane += 1) {
       const row = document.createElement('div');
       row.className = 'binding-row';
@@ -926,14 +1011,23 @@ function renderKeyBindings() {
       label.className = 'binding-lane';
       label.textContent = `Lane ${lane + 1}`;
 
-      const listening = bindingTarget?.lanes === lanes && bindingTarget?.lane === lane;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = `binding-key${listening ? ' listening' : ''}`;
-      button.textContent = listening ? 'Press a key...' : displayKey(keyBindings[lanes][lane]);
-      button.addEventListener('click', () => beginRebind(lanes, lane));
+      const listeningKey = bindingTarget?.type === 'keyboard' && bindingTarget?.lanes === lanes && bindingTarget?.lane === lane;
+      const keyButton = document.createElement('button');
+      keyButton.type = 'button';
+      keyButton.className = `binding-key${listeningKey ? ' listening' : ''}`;
+      keyButton.title = `Rebind keyboard key for lane ${lane + 1}`;
+      keyButton.textContent = listeningKey ? 'Press a key...' : displayKey(keyBindings[lanes][lane]);
+      keyButton.addEventListener('click', () => beginRebind(lanes, lane, 'keyboard'));
 
-      row.append(label, button);
+      const listeningPad = bindingTarget?.type === 'gamepad' && bindingTarget?.lanes === lanes && bindingTarget?.lane === lane;
+      const padButton = document.createElement('button');
+      padButton.type = 'button';
+      padButton.className = `binding-key${listeningPad ? ' listening' : ''}`;
+      padButton.title = `Rebind gamepad button for lane ${lane + 1}`;
+      padButton.textContent = listeningPad ? 'Press a button...' : displayGamepadButton(gamepadBindings[lanes][lane]);
+      padButton.addEventListener('click', () => beginRebind(lanes, lane, 'gamepad'));
+
+      row.append(label, keyButton, padButton);
       list.append(row);
     }
 
@@ -942,10 +1036,20 @@ function renderKeyBindings() {
   }
 }
 
-function beginRebind(lanes, lane) {
-  bindingTarget = { lanes, lane };
-  settingsStatus.textContent = `Press a key for lane ${lane + 1} (${lanes} lanes). Esc cancels.`;
-  renderKeyBindings();
+function beginRebind(lanes, lane, type) {
+  bindingTarget = { lanes, lane, type };
+
+  if (type === 'gamepad') {
+    const gamepad = getActiveGamepad();
+    previousButtons = gamepad ? gamepad.buttons.map((button) => button.pressed) : [];
+    settingsStatus.textContent = gamepad
+      ? `Press a gamepad button for lane ${lane + 1} (${lanes} lanes). Esc cancels.`
+      : 'Connect a gamepad, then press a button. Esc cancels.';
+  } else {
+    settingsStatus.textContent = `Press a key for lane ${lane + 1} (${lanes} lanes). Esc cancels.`;
+  }
+
+  renderBindings();
 }
 
 function handleSettingsKey(event) {
@@ -959,15 +1063,19 @@ function handleSettingsKey(event) {
     return;
   }
 
-  event.preventDefault();
-  event.stopPropagation();
-
   if (event.code === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
     bindingTarget = null;
     settingsStatus.textContent = '';
-    renderKeyBindings();
+    renderBindings();
     return;
   }
+
+  if (bindingTarget.type !== 'keyboard') return;
+
+  event.preventDefault();
+  event.stopPropagation();
 
   const { lanes, lane } = bindingTarget;
   const duplicateLane = keyBindings[lanes].findIndex((code, index) => index !== lane && code === event.code);
@@ -980,8 +1088,25 @@ function handleSettingsKey(event) {
   bindingTarget = null;
   saveKeyBindings();
   updateLaneLabels();
-  renderKeyBindings();
+  renderBindings();
   settingsStatus.textContent = `Lane ${lane + 1} bound to ${displayKey(event.code)}.`;
+}
+
+function bindGamepadButton(index) {
+  if (!bindingTarget || bindingTarget.type !== 'gamepad') return;
+
+  const { lanes, lane } = bindingTarget;
+  const duplicateLane = gamepadBindings[lanes].findIndex((button, otherLane) => otherLane !== lane && button === index);
+  if (duplicateLane !== -1) {
+    settingsStatus.textContent = `${displayGamepadButton(index)} is already bound to lane ${duplicateLane + 1}.`;
+    return;
+  }
+
+  gamepadBindings[lanes][lane] = index;
+  bindingTarget = null;
+  saveGamepadBindings();
+  renderBindings();
+  settingsStatus.textContent = `Lane ${lane + 1} gamepad bound to ${displayGamepadButton(index)}.`;
 }
 
 settingsOpenBtn.addEventListener('click', openSettings);
@@ -991,11 +1116,13 @@ settingsOverlay.addEventListener('click', (event) => {
 });
 settingsResetBtn.addEventListener('click', () => {
   keyBindings = cloneDefaultKeyBindings();
+  gamepadBindings = cloneDefaultGamepadBindings();
   bindingTarget = null;
   saveKeyBindings();
+  saveGamepadBindings();
   updateLaneLabels();
-  renderKeyBindings();
-  settingsStatus.textContent = 'Keys reset to defaults.';
+  renderBindings();
+  settingsStatus.textContent = 'Bindings reset to defaults.';
 });
 window.addEventListener('keydown', handleSettingsKey, true);
 // #endregion //
@@ -1080,22 +1207,43 @@ function setResults(value) {
 let gamepadIndex = null;
 let previousButtons = [];
 
-function pollGamepad() {
-  if (gamepadIndex === null) return;
-  const gamepad = navigator.getGamepads()[gamepadIndex];
-  if (!gamepad) return;
+function getActiveGamepad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  if (gamepadIndex !== null && pads[gamepadIndex]) return pads[gamepadIndex];
 
-  const buttonMap = activeLaneLayout().gamepad;
-  gamepad.buttons.forEach((button, index) => {
-    if (button.pressed && !previousButtons[index] && buttonMap[index] !== undefined) {
-      handleHit(buttonMap[index]);
+  for (const pad of pads) {
+    if (pad) {
+      gamepadIndex = pad.index;
+      return pad;
     }
-    previousButtons[index] = button.pressed;
+  }
+  return null;
+}
+
+function pollGamepad() {
+  const gamepad = getActiveGamepad();
+  if (!gamepad) {
+    previousButtons = [];
+    return;
+  }
+
+  const binding = bindingTarget?.type === 'gamepad' && !settingsOverlay.hidden ? bindingTarget : null;
+  const buttonMap = settingsOverlay.hidden ? activeLaneLayout().gamepad : null;
+
+  gamepad.buttons.forEach((button, index) => {
+    const pressed = button.pressed;
+    if (pressed && !previousButtons[index]) {
+      if (binding) bindGamepadButton(index);
+      else if (buttonMap[index] !== undefined) handleHit(buttonMap[index]);
+    }
+    previousButtons[index] = pressed;
   });
 }
 
 window.addEventListener('gamepadconnected', (event) => {
   gamepadIndex = event.gamepad.index;
+  previousButtons = [];
+  if (settingsOverlay && !settingsOverlay.hidden) renderBindings();
 });
 
 window.addEventListener('gamepaddisconnected', () => {
