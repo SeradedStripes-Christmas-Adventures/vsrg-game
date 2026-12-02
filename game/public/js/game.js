@@ -29,6 +29,8 @@ const settingsStatus = document.getElementById('settings-status');
 const MISS_WINDOW = 48;
 const DIFFICULTY_WEIGHTS = { Easy: 0.75, Normal: 1, Hard: 1.25, Expert: 1.5 };
 const DIFFICULTY_LANES = { Easy: 4, Normal: 4, Hard: 4, Expert: 5 };
+const DIFFICULTY_SCORE_MULTIPLIERS = { Easy: 1, Normal: 1.5, Hard: 3, Expert: 5 };
+const BASE_SPEED = 1000;
 const DEFAULT_GAMEPAD_BINDINGS = {
   4: [14, 2, 0, 1],
   5: [14, 12, 2, 1, 3],
@@ -938,10 +940,7 @@ function clearNoteRemoval(note) {
 }
 
 function difficultyMultiplier() {
-  if (noteSpeed <= 100) return 5;
-  if (noteSpeed <= 500) return 3;
-  if (noteSpeed <= 1000) return 1.5;
-  return 1;
+  return DIFFICULTY_SCORE_MULTIPLIERS[difficulty] || 1;
 }
 
 function showHit(columnEl, className, text) {
@@ -1324,7 +1323,9 @@ resetBtn.addEventListener('click', resetGame);
 
 for (const button of difficultyButtons) {
   button.addEventListener('click', () => {
-    noteSpeed = Number(button.dataset.speed) || 1000;
+    // data-speed uses 1000 for 1x; convert it to note travel time in milliseconds.
+    const speed = Number(button.dataset.speed) || BASE_SPEED;
+    noteSpeed = Math.round((BASE_SPEED * BASE_SPEED) / speed);
     difficulty = button.dataset.difficulty || 'Normal';
     setDifficultyLabel(difficulty);
     for (const other of difficultyButtons) other.classList.toggle('active', other === button);
