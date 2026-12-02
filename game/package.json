@@ -1,12 +1,19 @@
 {
-  "name": "game",
-  "module": "index.js",
-  "type": "module",
+  "name": "vsrg-game",
+  "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "process-songs": "bash public/process-songs.sh"
+  },
+  "dependencies": {
+    "ejs": "^3.1.10",
+    "express": "^5.1.0"
+  },
   "devDependencies": {
     "@types/bun": "latest"
-  },
-  "peerDependencies": {
-    "typescript": "^7"
   }
 }

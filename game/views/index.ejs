@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>VSRG</title>
+    <link rel="stylesheet" href="/css/style.css">
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark">VSRG</span>
+        </div>
+      </header>
+
+      <div class="layout">
+        <section class="game-panel" id="game">
+          <div class="hud">
+            <div class="stat">
+              <span id="combo">0</span>
+              <small>combo <span id="mult">x1</span></small>
+            </div>
+            <div class="stat">
+              <span id="timer">30</span>
+              <small>seconds</small>
+            </div>
+            <div class="stat">
+              <span id="difficultyDisplay">Normal</span>
+              <small>difficulty</small>
+            </div>
+            <div class="stat score-stat">
+              <span id="score">0</span>
+              <small>score</small>
+            </div>
+          </div>
+
+          <div id="notice"></div>
+          <div id="countdown" class="overlay">
+            <div class="countdown-text">5</div>
+          </div>
+
+          <div id="playfield">
+            <div class="column" data-col="0"><div class="hit-zone">A</div></div>
+            <div class="column" data-col="1"><div class="hit-zone">S</div></div>
+            <div class="column" data-col="2"><div class="hit-zone">K</div></div>
+            <div class="column" data-col="3"><div class="hit-zone">L</div></div>
+          </div>
+
+          <div class="status-row">
+            <div id="songStatus">Select a song to begin.</div>
+            <div id="reactionStats"></div>
+          </div>
+
+          <div class="controls">
+            <button id="start" class="primary">Start</button>
+            <button id="reset">Reset</button>
+          </div>
+
+          <div class="controls difficulty-controls">
+            <button class="difficulty-btn" data-speed="1500" data-difficulty="Easy">Easy</button>
+            <button class="difficulty-btn active" data-speed="1000" data-difficulty="Normal">Normal</button>
+            <button class="difficulty-btn" data-speed="500" data-difficulty="Hard">Hard</button>
+            <button class="difficulty-btn" data-speed="100" data-difficulty="Expert">Expert</button>
+          </div>
+        </section>
+
+        <aside class="song-panel">
+          <div class="panel-heading">
+            <h1>Songs</h1>
+            <span id="songCount">0</span>
+          </div>
+
+          <label class="volume">
+            <span>Volume</span>
+            <input id="volumeInput" type="range" min="1" max="100" value="40">
+          </label>
+
+          <input id="songSearch" type="search" placeholder="Search songs..." autocomplete="off">
+
+          <div id="songListContainer" class="song-list"></div>
+
+          <div class="panel-footer">
+            <button id="reaction-btn" type="button">Reaction Test</button>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <script type="module" src="/js/game.js"></script>
+  </body>
+</html>

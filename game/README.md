@@ -1,23 +1,63 @@
-# game
+# VSRG Game
 
-To install dependencies:
+A vertical scrolling rhythm game.
+Charts are generated from local audio files by the charter in `../charter/`.
+
+## Setup
 
 ```bash
 bun install
+bun run start
 ```
 
-To run:
+The server runs on `http://localhost:3000` by default.
+Set `PORT` to use a different port.
 
-```bash
-bun run index.js
-```
+You can also use `npm install` and `npm start`.
 
-To type check:
+## Adding Songs
 
-```bash
-bun check
-```
+1. Put audio files in `public/songs/`.
+2. Run `bash public/process-songs.sh` or `bun run process-songs`.
 
-Run `bun fmt` to format the code.
+The processing script requires `ffmpeg` and `ffprobe`.
+The processing script does the following for each song:
 
-This project was created using `bun init` in bun v1.4.5. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+- Derives a filesystem-safe song id from the filename.
+- Extracts embedded cover art to `public/art/<song-id>.png`.
+- Converts the audio to `public/songs/<song-id>.wav` and deletes the original file.
+- Runs the charter and writes `public/charts/<song-id>.json`.
+- Records song metadata in `data/scores.json`.
+
+Existing outputs are skipped, so the script is safe to run again for new songs.
+
+## Charter
+
+The script looks for a charter binary in this order:
+
+1. `CHARTER_BIN` environment variable.
+2. `../charter/target/release/chart_cli`.
+3. `../charter/target/release/charter`.
+4. `../charter/target/debug/chart_cli`.
+5. `../charter/target/debug/charter`.
+6. `../charter/chart_cli`.
+
+It invokes the binary as `charter <song.wav> -o public/charts/<song-id>.json`.
+If no binary exists, songs are still imported and the game uses a fallback chart.
+
+## Data
+
+The server stores local scores and song metadata in `data/scores.json`.
+
+## Layout
+
+- `server.js` - Express server and JSON API.
+- `data/scores.json` - local song metadata and score history.
+- `public/songs/` - uploaded audio files.
+- `public/art/` - extracted cover art.
+- `public/charts/` - generated chart JSON.
+- `public/process-songs.sh` - song import entry point.
+- `scripts/process-songs.js` - import, art, audio conversion, and charter pipeline.
+- `views/index.ejs` - game page.
+- `public/js/game.js` - browser game logic.
+- `public/css/style.css` - game styles.
