@@ -20,18 +20,49 @@ const difficultyButtons = [...document.querySelectorAll('.difficulty-btn')];
 // #endregion //
 
 // #region State //
-const COLUMNS = 4;
 const MISS_WINDOW = 48;
 const DIFFICULTY_WEIGHTS = { Easy: 0.75, Normal: 1, Hard: 1.25, Expert: 1.5 };
+const DIFFICULTY_LANES = { Easy: 4, Normal: 4, Hard: 4, Expert: 5 };
+const LANE_LAYOUTS = {
+  4: {
+    labels: ['A', 'S', 'K', 'L'],
+    keys: {
+      ArrowLeft: 0,
+      ArrowUp: 1,
+      ArrowDown: 2,
+      ArrowRight: 3,
+      KeyA: 0,
+      KeyS: 1,
+      KeyK: 2,
+      KeyL: 3,
+    },
+    gamepad: { 0: 2, 1: 3, 2: 1, 14: 0 },
+  },
+  5: {
+    labels: ['A', 'S', 'D', 'K', 'L'],
+    keys: {
+      KeyA: 0,
+      KeyS: 1,
+      KeyD: 2,
+      KeyK: 3,
+      KeyL: 4,
+    },
+    gamepad: { 0: 2, 1: 3, 2: 1, 3: 4, 14: 0 },
+  },
+};
+// Four-lane charts are expanded across five lanes without leaving the centre lane empty.
+const EXPERT_COLUMN_MAP = [[0], [1, 2], [2, 3], [4]];
 
 let songs = [];
 let songCards = new Map();
 let selectedSong = null;
 let selectedCard = null;
 let chart = null;
+let chartSource = null;
 let audio = null;
 let difficulty = 'Normal';
 let noteSpeed = 1000;
+let activeLanes = 0;
 let running = false;
 let countdownRun = 0;
 let loadRun = 0;
@@ -46,6 +77,40 @@ let gameTimer = null;
 let scheduledNoteTimeouts = [];
 let reactionStats = emptyReactionStats();
 let rating = 0;
+// #endregion //
+
+// #region Lanes //
+function selectedLaneCount() {
+  return DIFFICULTY_LANES[difficulty] || 4;
+}
+
+function activeLaneLayout() {
+  return LANE_LAYOUTS[activeLanes] || LANE_LAYOUTS[4];
+}
+
+function renderLanes() {
+  const count = selectedLaneCount();
+  if (activeLanes === count && playfield.children.length === count) return;
+
+  const layout = LANE_LAYOUTS[count];
+  playfield.innerHTML = '';
+
+  layout.labels.forEach((label, index) => {
+    const column = document.createElement('div');
+    column.className = 'column';
+    column.dataset.col = String(index);
+
+    const hitZone = document.createElement('div');
+    hitZone.className = 'hit-zone';
+    hitZone.textContent = label;
+
+    column.append(hitZone);
+    playfield.append(column);
+  });
+
+  activeLanes = count;
+  setupTouchControls();
+}
 // #endregion //
 
 // #region Song Browser //
@@ -213,6 +278,7 @@ async function loadSelectedSong(song) {
   const runId = ++loadRun;
   resetGame();
   chart = null;
+  chartSource = null;
 
   score = 0;
   setScore(score);
@@ -227,7 +293,10 @@ async function loadSelectedSong(song) {
   if (song.chart) {
     try {
       const response = await fetch(song.chart);
-      if (response.ok) chart = await response.json();
+      if (response.ok) {
+        chart = await response.json();
+        chartSource = 'loaded';
+      }
     } catch (err) {
       console.warn('Could not load chart:', err);
     }
@@ -275,16 +344,21 @@ function readVolume() {
 }
 
 function ensureChart() {
-  if (chart && Array.isArray(chart.notes) && chart.notes.length > 0) return chart;
+  const fallbackColumns = Math.max(4, activeLanes || selectedLaneCount());
+  const fallbackMatchesLanes = chartSource === 'fallback' && chart?.fallbackColumns === fallbackColumns;
+  if (chart && Array.isArray(chart.notes) && chart.notes.length > 0 && (chartSource !== 'fallback' || fallbackMatchesLanes)) {
+    return chart;
+  }
 
   const notes = [];
   const end = Math.max(6, duration - 2);
   let column = 0;
   for (let time = 2; time <= end; time += 0.5) {
     notes.push({ time: Math.round(time * 1000) / 1000, col: column });
-    column = (column + 1) % COLUMNS;
+    column = (column + 1) % fallbackColumns;
   }
-  chart = { notes };
+  chart = { notes, fallbackColumns };
+  chartSource = 'fallback';
   return chart;
 }
 // #endregion //
@@ -293,6 +367,7 @@ function ensureChart() {
 async function beginCountdown() {
   if (running || !selectedSong || !audio) return;
 
+  renderLanes();
   const runId = ++countdownRun;
   startBtn.disabled = true;
   resetBtn.disabled = true;
@@ -420,6 +495,7 @@ function resetGame() {
   gameTimer = null;
   clearScheduledNotes();
   clearNotes();
+  renderLanes();
   audioStarted = false;
 
   if (audio) {
@@ -490,13 +566,33 @@ async function submitScore(stats) {
 // #endregion //
 
 // #region Notes //
+function notesForActiveLanes(notes) {
+  const columns = Math.max(1, activeLanes || selectedLaneCount());
+  const hasFifthLane = notes.some((note) => Number.isFinite(note.col) && note.col >= 4);
+  const cursors = [0, 0, 0, 0];
+
+  return notes.map((note) => {
+    if (!note || !Number.isFinite(note.col)) return note;
+
+    const sourceColumn = Math.max(0, Math.min(3, Math.floor(note.col)));
+    if (columns === 4) return { ...note, col: sourceColumn };
+    if (hasFifthLane) return { ...note, col: Math.max(0, Math.min(4, Math.floor(note.col))) };
+
+    const options = EXPERT_COLUMN_MAP[sourceColumn];
+    const column = options[cursors[sourceColumn] % options.length];
+    cursors[sourceColumn] += 1;
+    return { ...note, col: column };
+  });
+}
+
 function scheduleChartNotes() {
   clearScheduledNotes();
   if (!chart || !Array.isArray(chart.notes) || !audioStarted) return;
 
-  for (const note of chart.notes) {
+  const columns = Math.max(1, activeLanes || selectedLaneCount());
+  for (const note of notesForActiveLanes(chart.notes)) {
     if (!note || !Number.isFinite(note.time) || !Number.isFinite(note.col)) continue;
-    const column = Math.max(0, Math.min(COLUMNS - 1, Math.floor(note.col)));
+    const column = Math.max(0, Math.min(columns - 1, Math.floor(note.col)));
     const spawnAt = audioStartPerf + note.time * 1000 - noteSpeed;
     const delayMs = Math.max(0, spawnAt - performance.now());
     scheduledNoteTimeouts.push(setTimeout(() => createNote(column), delayMs));
@@ -774,18 +870,12 @@ function setResults(value) {
 let gamepadIndex = null;
 let previousButtons = [];
 
-const buttonMap = {
-  0: 2,
-  1: 3,
-  2: 1,
-  14: 0,
-};
-
 function pollGamepad() {
   if (gamepadIndex === null) return;
   const gamepad = navigator.getGamepads()[gamepadIndex];
   if (!gamepad) return;
 
+  const buttonMap = activeLaneLayout().gamepad;
   gamepad.buttons.forEach((button, index) => {
     if (button.pressed && !previousButtons[index] && buttonMap[index] !== undefined) {
       handleHit(buttonMap[index]);
@@ -807,18 +897,8 @@ function handleKey(event) {
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
-  const keyMap = {
-    ArrowLeft: 0,
-    ArrowUp: 1,
-    ArrowDown: 2,
-    ArrowRight: 3,
-    KeyA: 0,
-    KeyS: 1,
-    KeyK: 2,
-    KeyL: 3,
-  };
   const keyName = event.key.startsWith('Arrow') ? event.key : event.code;
-  const column = keyMap[keyName];
+  const column = activeLaneLayout().keys[keyName];
   if (column === undefined) return;
 
   event.preventDefault();
@@ -848,7 +928,11 @@ for (const button of difficultyButtons) {
     difficulty = button.dataset.difficulty || 'Normal';
     setDifficultyLabel(difficulty);
     for (const other of difficultyButtons) other.classList.toggle('active', other === button);
-    if (running) showNotice('Difficulty applies on restart.');
+    if (running) {
+      showNotice('Difficulty applies on restart.');
+    } else {
+      renderLanes();
+    }
   });
 }
 
@@ -947,6 +1031,6 @@ function showReactionAverage() {
 startBtn.disabled = true;
 resetBtn.disabled = true;
 loadSongs();
-setupTouchControls();
+renderLanes();
 gameLoop();
 // #endregion //

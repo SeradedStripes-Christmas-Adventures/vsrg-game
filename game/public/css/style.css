@@ -16,6 +16,7 @@
   --note-yellow: #d5ff3b;
   --note-blue: #3b3eff;
   --note-green: #62ff3b;
+  --note-orange: #ff9f3b;
 }
 
 * {
@@ -269,6 +270,11 @@ button.primary:hover:not(:disabled) {
 .note3 {
   background: linear-gradient(180deg, #7aff9b, var(--note-green));
   box-shadow: 0 0 20px rgba(98, 255, 59, 0.46);
+}
+
+.note4 {
+  background: linear-gradient(180deg, #ffc27a, var(--note-orange));
+  box-shadow: 0 0 20px rgba(255, 159, 59, 0.48);
 }
 
 .hit {
