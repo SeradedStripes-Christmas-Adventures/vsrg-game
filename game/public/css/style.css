@@ -87,6 +87,10 @@ button.primary:hover:not(:disabled) {
 }
 
 .topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   margin-bottom: 1rem;
   padding: 0.4rem 0.2rem;
 }
@@ -103,6 +107,120 @@ button.primary:hover:not(:disabled) {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+.settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.settings-overlay[hidden] {
+  display: none;
+}
+
+.settings-panel {
+  width: min(44rem, 100%);
+  max-height: min(82vh, 44rem);
+  overflow: auto;
+  padding: 1.2rem;
+  background: linear-gradient(180deg, var(--game-start), var(--game-end));
+  border: 1px solid var(--panel-border);
+  border-radius: 18px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.42);
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.settings-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.settings-hint {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.key-bindings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.settings-group {
+  padding: 0.85rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+}
+
+.settings-group h3 {
+  margin: 0 0 0.65rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.binding-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.binding-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.binding-lane {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.binding-key {
+  min-width: 7rem;
+  padding: 0.45rem 0.6rem;
+  text-align: center;
+}
+
+.binding-key.listening {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+  flex-wrap: wrap;
+}
+
+#settings-status {
+  min-height: 1.2rem;
+  color: var(--muted);
+  font-size: 0.82rem;
 }
 
 .hud {
@@ -669,6 +787,10 @@ button.primary:hover:not(:disabled) {
   .hud > .stat {
     flex: 1 1 4.8rem;
     min-width: 0;
+  }
+
+  .key-bindings {
+    grid-template-columns: 1fr;
   }
 
   #playfield {

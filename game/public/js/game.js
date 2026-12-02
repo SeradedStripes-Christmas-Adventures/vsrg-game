@@ -17,42 +17,60 @@ const reactionStatsEl = document.getElementById('reactionStats');
 const volumeInput = document.getElementById('volumeInput');
 const reactionBtn = document.getElementById('reaction-btn');
 const difficultyButtons = [...document.querySelectorAll('.difficulty-btn')];
+const settingsOpenBtn = document.getElementById('settings-open');
+const settingsOverlay = document.getElementById('settings-overlay');
+const settingsCloseBtn = document.getElementById('settings-close');
+const settingsResetBtn = document.getElementById('settings-reset');
+const keyBindingsContainer = document.getElementById('key-bindings');
+const settingsStatus = document.getElementById('settings-status');
 // #endregion //
 
 // #region State //
 const MISS_WINDOW = 48;
 const DIFFICULTY_WEIGHTS = { Easy: 0.75, Normal: 1, Hard: 1.25, Expert: 1.5 };
 const DIFFICULTY_LANES = { Easy: 4, Normal: 4, Hard: 4, Expert: 5 };
-const LANE_LAYOUTS = {
-  4: {
-    labels: ['A', 'S', 'K', 'L'],
-    keys: {
-      ArrowLeft: 0,
-      ArrowUp: 1,
-      ArrowDown: 2,
-      ArrowRight: 3,
-      KeyA: 0,
-      KeyS: 1,
-      KeyK: 2,
-      KeyL: 3,
-    },
-    gamepad: { 0: 2, 1: 3, 2: 1, 14: 0 },
-  },
-  5: {
-    labels: ['A', 'S', 'D', 'K', 'L'],
-    keys: {
-      KeyA: 0,
-      KeyS: 1,
-      KeyD: 2,
-      KeyK: 3,
-      KeyL: 4,
-    },
-    gamepad: { 0: 2, 1: 3, 2: 1, 3: 4, 14: 0 },
-  },
+const LANE_GAMEPADS = {
+  4: { 0: 2, 1: 3, 2: 1, 14: 0 },
+  5: { 0: 2, 1: 3, 2: 1, 3: 4, 14: 0 },
+};
+const DEFAULT_KEY_BINDINGS = {
+  4: ['KeyA', 'KeyS', 'KeyK', 'KeyL'],
+  5: ['KeyA', 'KeyS', 'KeyD', 'KeyK', 'KeyL'],
+};
+const KEY_BINDINGS_STORAGE = 'vsrg.keyBindings';
+const KEY_LABELS = {
+  Escape: 'Esc',
+  Space: 'Space',
+  Enter: 'Enter',
+  Tab: 'Tab',
+  Backspace: 'Backspace',
+  ArrowLeft: '←',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ArrowRight: '→',
+  ShiftLeft: 'L Shift',
+  ShiftRight: 'R Shift',
+  ControlLeft: 'L Ctrl',
+  ControlRight: 'R Ctrl',
+  AltLeft: 'L Alt',
+  AltRight: 'R Alt',
+  Semicolon: ';',
+  Quote: "'",
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Backslash: '\\',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Minus: '-',
+  Equal: '=',
+  Backquote: '`',
 };
 // Four-lane charts are expanded across five lanes without leaving the centre lane empty.
 const EXPERT_COLUMN_MAP = [[0], [1, 2], [2, 3], [4]];
 
+let keyBindings = loadKeyBindings();
+let bindingTarget = null;
 let songs = [];
 let songCards = new Map();
 let selectedSong = null;
@@ -79,30 +97,108 @@ let reactionStats = emptyReactionStats();
 let rating = 0;
 // #endregion //
 
-// #region Lanes //
+// #region Key Bindings //
+function cloneDefaultKeyBindings() {
+  return {
+    4: [...DEFAULT_KEY_BINDINGS[4]],
+    5: [...DEFAULT_KEY_BINDINGS[5]],
+  };
+}
+
+function loadKeyBindings() {
+  const bindings = cloneDefaultKeyBindings();
+  try {
+    const stored = JSON.parse(localStorage.getItem(KEY_BINDINGS_STORAGE) || 'null');
+    if (!stored || typeof stored !== 'object') return bindings;
+
+    for (const lanes of [4, 5]) {
+      const candidates = Array.isArray(stored[lanes]) ? stored[lanes] : [];
+      const used = new Set();
+      bindings[lanes] = bindings[lanes].map((defaultCode, index) => {
+        let code = typeof candidates[index] === 'string' && candidates[index] ? candidates[index] : defaultCode;
+        if (used.has(code)) {
+          code = DEFAULT_KEY_BINDINGS[lanes].find((candidate) => !used.has(candidate)) || defaultCode;
+        }
+        used.add(code);
+        return code;
+      });
+    }
+  } catch (err) {
+    console.warn('Could not load key bindings:', err);
+    return cloneDefaultKeyBindings();
+  }
+  return bindings;
+}
+
+function saveKeyBindings() {
+  try {
+    localStorage.setItem(KEY_BINDINGS_STORAGE, JSON.stringify(keyBindings));
+  } catch (err) {
+    console.warn('Could not save key bindings:', err);
+  }
+}
+
+function displayKey(code) {
+  if (!code) return '?';
+  if (KEY_LABELS[code]) return KEY_LABELS[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return `Num ${code.slice(6)}`;
+  return code;
+}
+
+function laneKeyMap(lanes) {
+  const map = {};
+  if (lanes === 4) {
+    Object.assign(map, { ArrowLeft: 0, ArrowUp: 1, ArrowDown: 2, ArrowRight: 3 });
+  }
+
+  const bindings = keyBindings[lanes] || DEFAULT_KEY_BINDINGS[lanes];
+  bindings.forEach((code, lane) => {
+    if (code) map[code] = lane;
+  });
+  return map;
+}
+
 function selectedLaneCount() {
   return DIFFICULTY_LANES[difficulty] || 4;
 }
 
 function activeLaneLayout() {
-  return LANE_LAYOUTS[activeLanes] || LANE_LAYOUTS[4];
+  const lanes = activeLanes || selectedLaneCount();
+  return {
+    keys: laneKeyMap(lanes),
+    gamepad: LANE_GAMEPADS[lanes] || LANE_GAMEPADS[4],
+  };
+}
+
+function updateLaneLabels() {
+  const lanes = activeLanes || selectedLaneCount();
+  const bindings = keyBindings[lanes] || DEFAULT_KEY_BINDINGS[lanes];
+  playfield.querySelectorAll('.column').forEach((column, lane) => {
+    const hitZone = column.querySelector('.hit-zone');
+    if (hitZone) hitZone.textContent = displayKey(bindings[lane]);
+  });
 }
 
 function renderLanes() {
   const count = selectedLaneCount();
-  if (activeLanes === count && playfield.children.length === count) return;
+  if (activeLanes === count && playfield.children.length === count) {
+    updateLaneLabels();
+    return;
+  }
 
-  const layout = LANE_LAYOUTS[count];
+  const bindings = keyBindings[count] || DEFAULT_KEY_BINDINGS[count];
   playfield.innerHTML = '';
 
-  layout.labels.forEach((label, index) => {
+  bindings.forEach((code, index) => {
     const column = document.createElement('div');
     column.className = 'column';
     column.dataset.col = String(index);
 
     const hitZone = document.createElement('div');
     hitZone.className = 'hit-zone';
-    hitZone.textContent = label;
+    hitZone.textContent = displayKey(code);
 
     column.append(hitZone);
     playfield.append(column);
@@ -790,6 +886,120 @@ function delay(ms) {
 }
 // #endregion //
 
+// #region Settings //
+function openSettings() {
+  bindingTarget = null;
+  settingsStatus.textContent = '';
+  renderKeyBindings();
+  settingsOverlay.hidden = false;
+  settingsCloseBtn.focus();
+}
+
+function closeSettings() {
+  if (settingsOverlay.hidden) return;
+  bindingTarget = null;
+  settingsStatus.textContent = '';
+  settingsOverlay.hidden = true;
+  renderKeyBindings();
+  settingsOpenBtn.focus();
+}
+
+function renderKeyBindings() {
+  keyBindingsContainer.innerHTML = '';
+
+  for (const lanes of [4, 5]) {
+    const group = document.createElement('section');
+    group.className = 'settings-group';
+
+    const heading = document.createElement('h3');
+    heading.textContent = `${lanes} lanes`;
+    group.append(heading);
+
+    const list = document.createElement('div');
+    list.className = 'binding-list';
+
+    for (let lane = 0; lane < lanes; lane += 1) {
+      const row = document.createElement('div');
+      row.className = 'binding-row';
+
+      const label = document.createElement('span');
+      label.className = 'binding-lane';
+      label.textContent = `Lane ${lane + 1}`;
+
+      const listening = bindingTarget?.lanes === lanes && bindingTarget?.lane === lane;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `binding-key${listening ? ' listening' : ''}`;
+      button.textContent = listening ? 'Press a key...' : displayKey(keyBindings[lanes][lane]);
+      button.addEventListener('click', () => beginRebind(lanes, lane));
+
+      row.append(label, button);
+      list.append(row);
+    }
+
+    group.append(list);
+    keyBindingsContainer.append(group);
+  }
+}
+
+function beginRebind(lanes, lane) {
+  bindingTarget = { lanes, lane };
+  settingsStatus.textContent = `Press a key for lane ${lane + 1} (${lanes} lanes). Esc cancels.`;
+  renderKeyBindings();
+}
+
+function handleSettingsKey(event) {
+  if (settingsOverlay.hidden) return;
+
+  if (!bindingTarget) {
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      closeSettings();
+    }
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  if (event.code === 'Escape') {
+    bindingTarget = null;
+    settingsStatus.textContent = '';
+    renderKeyBindings();
+    return;
+  }
+
+  const { lanes, lane } = bindingTarget;
+  const duplicateLane = keyBindings[lanes].findIndex((code, index) => index !== lane && code === event.code);
+  if (duplicateLane !== -1) {
+    settingsStatus.textContent = `${displayKey(event.code)} is already bound to lane ${duplicateLane + 1}.`;
+    return;
+  }
+
+  keyBindings[lanes][lane] = event.code;
+  bindingTarget = null;
+  saveKeyBindings();
+  updateLaneLabels();
+  renderKeyBindings();
+  settingsStatus.textContent = `Lane ${lane + 1} bound to ${displayKey(event.code)}.`;
+}
+
+settingsOpenBtn.addEventListener('click', openSettings);
+settingsCloseBtn.addEventListener('click', closeSettings);
+settingsOverlay.addEventListener('click', (event) => {
+  if (event.target === settingsOverlay) closeSettings();
+});
+settingsResetBtn.addEventListener('click', () => {
+  keyBindings = cloneDefaultKeyBindings();
+  bindingTarget = null;
+  saveKeyBindings();
+  updateLaneLabels();
+  renderKeyBindings();
+  settingsStatus.textContent = 'Keys reset to defaults.';
+});
+window.addEventListener('keydown', handleSettingsKey, true);
+// #endregion //
+
 // #region Results //
 function emptyReactionStats() {
   return {
@@ -894,6 +1104,8 @@ window.addEventListener('gamepaddisconnected', () => {
 });
 
 function handleKey(event) {
+  if (!settingsOverlay.hidden) return;
+
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
